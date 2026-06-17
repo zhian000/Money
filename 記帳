@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bettina's Ledger | 摩登極簡記帳</title>
+  <style>
+    :root {
+      --bg-color: #f8f9fa;
+      --card-bg: #ffffff;
+      --primary: #4a5568;
+      --accent: #a0aec0;
+      --text: #2d3748;
+      --border: #e2e8f0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background-color: var(--bg-color); color: var(--text); padding: 20px; display: flex; justify-content: center; }
+    .container { width: 100%; max-width: 480px; background: var(--card-bg); padding: 30px 25px; border-radius: 16px; box-shadow: 0 4px 20px rgba(0,0,0,0.05); }
+    
+    h1 { font-size: 20px; font-weight: 500; text-align: center; margin-bottom: 25px; letter-spacing: 1px; color: var(--primary); }
+    
+    /* 密碼鎖畫面 */
+    #lock-screen { text-align: center; padding: 40px 10px; }
+    
+    /* 頁籤切換 */
+    .tabs { display: flex; margin-bottom: 25px; border-bottom: 1px solid var(--border); }
+    .tab { flex: 1; text-align: center; padding: 12px; font-size: 14px; cursor: pointer; color: var(--accent); transition: 0.3s; }
+    .tab.active { color: var(--primary); font-weight: 600; border-bottom: 2px solid var(--primary); }
+
+    /* 表單元件 */
+    .form-group { margin-bottom: 20px; }
+    label { display: block; font-size: 13px; color: var(--accent); margin-bottom: 8px; }
+    input, select, textarea { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 15px; color: var(--text); background: #fafafa; outline: none; transition: 0.2s; }
+    input:focus, select:focus { border-color: var(--accent); background: #fff; }
+    
+    /* 按鈕 */
+    button { width: 100%; padding: 14px; background: var(--primary); color: white; border: none; border-radius: 8px; font-size: 16px; cursor: pointer; transition: 0.2s; margin-top: 10px; }
+    button:hover { opacity: 0.9; }
+
+    .hidden { display: none !important; }
+    .msg { text-align: center; margin-top: 15px; font-size: 14px; font-weight: 500; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div id="lock-screen">
+    <h1>財務管理系統</h1>
+    <div class="form-group">
+      <input type="password" id="web-pass" placeholder="輸入 Pin 碼或驗證密碼" style="text-align:center;">
+    </div>
+    <button onclick="unlock()">進入系統</button>
+  </div>
+
+  <div id="main-app" class="hidden">
+    <h1>Bettina's Ledger</h1>
+    
+    <div class="tabs">
+      <div class="tab active" id="tab-expense" onclick="switchTab('expense')">一般消費</div>
+      <div class="tab" id="tab-loan" onclick="switchTab('loan')">借還款追蹤</div>
+    </div>
+
+    <form id="ledger-form">
+      <div class="form-group">
+        <label>日期</label>
+        <input type="date" id="date" required>
+      </div>
+
+      <div class="form-group">
+        <label>金額</label>
+        <input type="number" id="amount" placeholder="NT$" inputmode="numeric" required>
+      </div>
+
+      <div id="expense-fields">
+        <div class="form-group">
+          <label>類別</label>
+          <select id="category">
+            <option value="食">食</option>
+            <option value="衣">衣</option>
+            <option value="住">住</option>
+            <option value="行">行</option>
+            <option value="育">育</option>
+            <option value="樂">樂</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>付款方式</label>
+          <select id="paymentMethod" onchange="toggleCreditCardInfo()">
+            <option value="現金">現金</option>
+            <option value="LINE Pay">LINE Pay</option>
+            <option value="富邦J卡">富邦J卡 (信用卡)</option>
+            <option value="國泰CUBE">國泰CUBE (信用卡)</option>
+          </select>
+        </div>
+        <div class="form-group hidden" id="credit-card-note" style="color: #718096; font-size: 12px; background: #edf2f7; padding: 10px; border-radius: 6px;">
+          💡 已選擇信用卡付款，系統將依據試算表結帳日自動計算帳單期。
+        </div>
+      </div>
+
+      <div id="loan-fields" class="hidden">
+        <div class="form-group">
+          <label>交易類型</label>
+          <select id="loanType">
+            <option value="借出">借出 (借錢給別人)</option>
+            <option value="借入">借入 (跟別人借錢)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>對象名稱</label>
+          <input type="text" id="person" placeholder="例如：小明">
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>備註</label>
+        <textarea id="note" rows="2" placeholder="備註說明..."></textarea>
+      </div>
+
+      <button type="submit" id="submit-btn">紀錄帳務</button>
+    </form>
+    
+    <div id="status-msg" class="msg"></div>
+  </div>
+</div>
+
+<script>
+  // ⚠️ 請替換成您在 GAS 部署後獲得的最新「網頁應用程式 URL (結尾為 /exec)」
+  const GAS_WEB_APP_URL = "https://script.google.com/macros/s/xxxxxx/exec"; 
+  
+  let currentTab = 'expense';
+  let userPassword = '';
+
+  // 預設將日期欄位填入今天
+  document.getElementById('date').valueAsDate = new Date();
+
+  function unlock() {
+    const passInput = document.getElementById('web-pass').value;
+    if(passInput.trim() === "") return alert("請輸入密碼");
+    userPassword = passInput;
+    
+    document.getElementById('lock-screen').classList.add('hidden');
+    document.getElementById('main-app').classList.remove('hidden');
+  }
+
+  function switchTab(type) {
+    currentTab = type;
+    document.getElementById('tab-expense').classList.toggle('active', type === 'expense');
+    document.getElementById('tab-loan').classList.toggle('active', type === 'loan');
+    
+    document.getElementById('expense-fields').classList.toggle('hidden', type !== 'expense');
+    document.getElementById('loan-fields').classList.toggle('hidden', type !== 'loan');
+  }
+
+  function toggleCreditCardInfo() {
+    const payment = document.getElementById('paymentMethod').value;
+    const ccNote = document.getElementById('credit-card-note');
+    if(payment.includes('卡')) {
+      ccNote.classList.remove('hidden');
+    } else {
+      ccNote.classList.add('hidden');
+    }
+  }
+
+  // 送出記帳資料
+  document.getElementById('ledger-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    const submitBtn = document.getElementById('submit-btn');
+    const statusMsg = document.getElementById('status-msg');
+    
+    submitBtn.disabled = true;
+    submitBtn.innerText = "寫入試算表中...";
+    statusMsg.innerText = "";
+
+    const payload = {
+      password: userPassword,
+      actionType: currentTab,
+      date: document.getElementById('date').value,
+      amount: document.getElementById('amount').value,
+      note: document.getElementById('note').value,
+      category: document.getElementById('category').value,
+      paymentMethod: document.getElementById('paymentMethod').value,
+      loanType: document.getElementById('loanType').value,
+      person: document.getElementById('person').value
+    };
+
+    fetch(GAS_WEB_APP_URL, {
+      method: "POST",
+      body: JSON.stringify(payload)
+    })
+    .then(res => res.json())
+    .then(data => {
+      if(data.status === "success") {
+        statusMsg.style.color = "#2f855a"; // 質感深綠
+        statusMsg.innerText = data.message;
+        // 成功後清空變動欄位
+        document.getElementById('amount').value = "";
+        document.getElementById('note').value = "";
+        document.getElementById('person').value = "";
+      } else {
+        statusMsg.style.color = "#c53030"; // 質感深紅
+        statusMsg.innerText = data.message;
+        if(data.message.includes("密碼錯誤")) {
+          setTimeout(() => { location.reload(); }, 1200);
+        }
+      }
+    })
+    .catch(err => {
+      statusMsg.style.color = "#c53030";
+      statusMsg.innerText = "發送失敗，請確認 GAS 網址與網路狀態。";
+    })
+    .finally(() => {
+      submitBtn.disabled = false;
+      submitBtn.innerText = "紀錄帳務";
+    });
+  });
+</script>
+</body>
+</html>
